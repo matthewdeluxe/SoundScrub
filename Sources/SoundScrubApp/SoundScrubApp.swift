@@ -14,6 +14,9 @@ struct SoundScrubApp: App {
 @MainActor
 final class Model: ObservableObject {
     @Published var input: URL?
+    @Published var mode: Mode = Pipeline.defaultMode {
+        didSet { if mode != oldValue { preset = mode.defaultPreset } }
+    }
     @Published var preset: Preset = Pipeline.defaultPreset
     @Published var status = "Choose an audio file (m4a, wav, mp3)."
     @Published var busy = false
@@ -42,26 +45,72 @@ final class Model: ObservableObject {
     }
 }
 
+// Small, unstyled views so the interface is easy to restyle later.
+
+struct FilePickerRow: View {
+    @ObservedObject var model: Model
+    @Binding var importing: Bool
+    var body: some View {
+        HStack {
+            Button("Choose File…") { importing = true }
+            Text(model.input?.lastPathComponent ?? "No file selected").foregroundStyle(.secondary).lineLimit(1)
+        }
+    }
+}
+
+struct ModeSelector: View {
+    @ObservedObject var model: Model
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker("Mode", selection: $model.mode) {
+                ForEach(Mode.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            Text(model.mode.summary).font(.callout).foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct AdvancedPresets: View {
+    @ObservedObject var model: Model
+    var body: some View {
+        DisclosureGroup("Advanced") {
+            VStack(alignment: .leading, spacing: 6) {
+                Picker("Preset", selection: $model.preset) {
+                    ForEach(Preset.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Text(model.preset.summary).font(.callout).foregroundStyle(.secondary)
+            }
+            .padding(.top, 4)
+        }
+    }
+}
+
+struct ExportRow: View {
+    @ObservedObject var model: Model
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button("Clean and Export 16 kHz WAV…") { model.process() }
+                .disabled(model.input == nil || model.busy)
+                .keyboardShortcut(.defaultAction)
+            if model.busy { ProgressView().controlSize(.small) }
+            Text(model.status).font(.callout)
+        }
+    }
+}
+
 struct ContentView: View {
     @StateObject private var model = Model()
     @State private var importing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Button("Choose File…") { importing = true }
-                Text(model.input?.lastPathComponent ?? "No file selected").foregroundStyle(.secondary).lineLimit(1)
-            }
-            Picker("Cleanup", selection: $model.preset) {
-                ForEach(Preset.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            Text(model.preset.summary).font(.callout).foregroundStyle(.secondary)
-            Button("Clean and Export 16 kHz WAV…") { model.process() }
-                .disabled(model.input == nil || model.busy)
-                .keyboardShortcut(.defaultAction)
-            if model.busy { ProgressView().controlSize(.small) }
-            Text(model.status).font(.callout)
+            FilePickerRow(model: model, importing: $importing)
+            ModeSelector(model: model)
+            AdvancedPresets(model: model)
+            ExportRow(model: model)
             Spacer()
         }
         .padding(20)

@@ -22,14 +22,41 @@ public enum Preset: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-public enum Pipeline {
-    // Chosen by ear: on a real poor-conditions recording, denoise was easiest to understand (listening test, 2026-12-20).
-    public static let defaultPreset: Preset = .denoise
+/// What the cleaned audio is for. Each mode has its own default preset; every preset stays selectable.
+public enum Mode: String, CaseIterable, Identifiable, Sendable {
+    case transcription  // feeding a speech recognizer
+    case listening      // a person will listen to it
 
-    /// Preset to use when the output feeds a speech recognizer. On a real 10-minute stretch scored against an
-    /// independent recognizer, raw/level/hpf were within noise of each other (5.1-5.4% WER) and denoise/listening
-    /// were ~2 points worse, so `level` (even loudness, no spectral processing) is the pick.
-    public static let transcriptionPreset: Preset = .level
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .transcription: return "Transcription"
+        case .listening: return "Listening"
+        }
+    }
+
+    public var summary: String {
+        switch self {
+        case .transcription: return "Gentle cleanup for speech recognition: rumble removed, volume evened out."
+        case .listening: return "Stronger cleanup so speech is easier to understand by ear."
+        }
+    }
+
+    /// Transcription: `level`, which scored as well as `raw` against an independent recognizer while evening
+    /// out volume (spectral denoise scored ~2 points worse). Listening: `denoise`, judged clearest by ear.
+    public var defaultPreset: Preset {
+        switch self {
+        case .transcription: return .level
+        case .listening: return .denoise
+        }
+    }
+}
+
+public enum Pipeline {
+    /// The app opens in listening mode: the main use is making poor recordings easier to understand.
+    public static let defaultMode: Mode = .listening
+    public static let defaultPreset: Preset = defaultMode.defaultPreset
 
     /// Denoise strength for the listening preset: deeper attenuation than ASR-tuned `denoise` (9 dB).
     public static var listeningSettings: DenoiseSettings {

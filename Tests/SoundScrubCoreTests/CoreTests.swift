@@ -54,4 +54,10 @@ final class CoreTests: XCTestCase {
         let x = (0..<48_000).map { Float(sin(Double($0) * 0.05)) * 0.1 }
         XCTAssertEqual(Pipeline.run(x, preset: .listening).count, x.count)
     }
+
+    func testModeDefaults() {
+        XCTAssertEqual(Mode.transcription.defaultPreset, .level)
+        XCTAssertEqual(Mode.listening.defaultPreset, .denoise)
+        XCTAssertEqual(Pipeline.defaultPreset, Pipeline.defaultMode.defaultPreset)
+    }
 }
