@@ -40,6 +40,35 @@ public enum AudioIOError: Error, LocalizedError {
     }
 }
 
+/// Basic facts about an audio file, for display.
+public struct AudioInfo: Sendable, Equatable {
+    public let duration: Double      // seconds
+    public let sampleRate: Double    // Hz, of the file as stored
+    public let channels: Int
+    public let codec: String         // "AAC", "ALAC", "PCM", "MP3", or a four-character code
+}
+
+/// Peak envelope for drawing a waveform.
+public enum Waveform {
+    /// One value per bar: the largest absolute sample in that slice, compressed with a gentle curve so quiet
+    /// speech stays visible, then scaled so the tallest bar is 1.
+    public static func peaks(_ x: [Float], bars: Int) -> [Float] {
+        guard bars > 0, !x.isEmpty else { return [] }
+        let per = max(1, x.count / bars)
+        var out = [Float](repeating: 0, count: bars)
+        for b in 0..<bars {
+            let lo = b * per, hi = b == bars - 1 ? x.count : min(x.count, lo + per)
+            guard lo < hi else { continue }
+            var m: Float = 0
+            for i in lo..<hi { m = max(m, abs(x[i])) }
+            out[b] = m
+        }
+        let top = out.max() ?? 0
+        guard top > 0 else { return out }
+        return out.map { pow($0 / top, 0.6) }
+    }
+}
+
 public enum AudioIO {
     public static let sampleRate: Double = 16_000
 
@@ -104,6 +133,24 @@ public enum AudioIO {
         }
         progress?(1)
         return samples
+    }
+
+    public static func info(url: URL) throws -> AudioInfo {
+        let file = try AVAudioFile(forReading: url)
+        let fmt = file.fileFormat
+        let id = (fmt.settings[AVFormatIDKey] as? NSNumber)?.uint32Value ?? 0
+        let codec: String
+        switch id {
+        case kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_LD: codec = "AAC"
+        case kAudioFormatAppleLossless: codec = "ALAC"
+        case kAudioFormatLinearPCM: codec = "PCM"
+        case kAudioFormatMPEGLayer3: codec = "MP3"
+        default:
+            let b = [UInt8((id >> 24) & 0xff), UInt8((id >> 16) & 0xff), UInt8((id >> 8) & 0xff), UInt8(id & 0xff)]
+            codec = String(bytes: b, encoding: .ascii)?.trimmingCharacters(in: .whitespaces) ?? "Audio"
+        }
+        return AudioInfo(duration: Double(file.length) / fmt.sampleRate, sampleRate: fmt.sampleRate,
+                         channels: Int(fmt.channelCount), codec: codec)
     }
 
     /// Writes 16-bit PCM mono WAV at 16 kHz. Hand-rolled header so the output is exactly

@@ -99,4 +99,22 @@ final class CoreTests: XCTestCase {
         do { _ = try await task.value; XCTFail("expected cancellation") }
         catch is CancellationError {}
     }
+
+    func testWaveformPeaks() {
+        let x: [Float] = (0..<1000).map { $0 < 500 ? 0.1 : 0.4 }
+        let p = Waveform.peaks(x, bars: 10)
+        XCTAssertEqual(p.count, 10)
+        XCTAssertEqual(p.max() ?? 0, 1, accuracy: 1e-6)
+        XCTAssertLessThan(p[0], p[9])
+        XCTAssertEqual(Waveform.peaks([], bars: 10), [])
+    }
+
+    func testAudioInfo() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+        try AudioIO.writeWAV16k([Float](repeating: 0.1, count: 32_000), to: url)
+        let i = try AudioIO.info(url: url)
+        XCTAssertEqual(i.duration, 2, accuracy: 0.01)
+        XCTAssertEqual(i.sampleRate, 16_000)
+        XCTAssertEqual(i.codec, "PCM")
+    }
 }

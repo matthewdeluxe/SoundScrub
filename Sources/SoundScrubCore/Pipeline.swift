@@ -96,11 +96,19 @@ public enum Pipeline {
     /// Convenience: decode, process, write 16 kHz mono 16-bit WAV. Progress covers all three stages
     /// (decode 0-15 %, cleanup 15-92 %, write 92-100 %).
     public static func clean(input: URL, output: URL, preset: Preset, progress: ProgressHandler? = nil) throws {
+        _ = try cleanSummarizing(input: input, output: output, preset: preset, bars: 0, progress: progress)
+    }
+
+    /// Same as `clean`, and returns the peak envelope (`bars` values) of the cleaned audio for display.
+    public static func cleanSummarizing(
+        input: URL, output: URL, preset: Preset, bars: Int, progress: ProgressHandler? = nil
+    ) throws -> [Float] {
         let x = try AudioIO.load16kMono(url: input, progress: scaled(progress, 0, 0.15))
         let y = try run(x, preset: preset, progress: scaled(progress, 0.15, 0.92))
         try Task.checkCancellation()
         progress?(0.92)
         try AudioIO.writeWAV16k(y, to: output)
         progress?(1)
+        return Waveform.peaks(y, bars: bars)
     }
 }

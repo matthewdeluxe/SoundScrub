@@ -47,6 +47,8 @@ signed, not notarized. An app you build yourself opens normally. If you copy it 
 blocks it, right-click the app, choose **Open**, then confirm (or allow it under System Settings, Privacy & Security).
 The app icon is `resources/AppIcon.icns`, generated from `resources/AppIcon-source.svg` by `scripts/make-icon.sh`.
 
+The window is a light "Studio" layout: a sidebar of recordings opened this session, the file's real waveform (Original, or Cleaned after an export), Transcription/Listening modes, cleanup-strength chips, and an export bar. You can also open files with Finder's Open With, or `open -a dist/SoundScrub.app file.m4a`. The Cleaned waveform clears if you change the preset, since it no longer matches.
+
 While a file is processing the app shows a progress bar with a percentage (decode, cleanup, then save) and a
 **Cancel** button. Cancelling leaves no partial output file.
 
