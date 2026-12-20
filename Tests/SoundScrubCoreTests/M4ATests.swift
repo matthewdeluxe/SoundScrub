@@ -39,3 +39,35 @@ final class M4ATests: XCTestCase {
         }
     }
 }
+
+/// Optional: set SOUNDSCRUB_SAMPLE=/path/to/real.m4a to decode and clean a real recording.
+final class RealSampleTests: XCTestCase {
+    func testRealRecording() throws {
+        guard let p = ProcessInfo.processInfo.environment["SOUNDSCRUB_SAMPLE"] else { throw XCTSkip("SOUNDSCRUB_SAMPLE not set") }
+        let url = URL(fileURLWithPath: p)
+        let t0 = Date()
+        let s = try AudioIO.load16kMono(url: url)
+        XCTAssertGreaterThan(s.count, 16_000)
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("real.16k.wav")
+        try Pipeline.clean(input: url, output: out, preset: Pipeline.defaultPreset)
+        let size = (try FileManager.default.attributesOfItem(atPath: out.path)[.size] as? Int) ?? 0
+        print("REAL: \(Double(s.count) / 16_000 / 60) min, wav \(size) bytes, \(Date().timeIntervalSince(t0)) s")
+        XCTAssertEqual(size, 44 + s.count * 2)
+    }
+
+    /// Also set SOUNDSCRUB_OUT=dir to write one WAV per preset for listening comparisons.
+    func testWritePresetsForListening() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let p = env["SOUNDSCRUB_SAMPLE"], let o = env["SOUNDSCRUB_OUT"] else { throw XCTSkip("SOUNDSCRUB_SAMPLE/SOUNDSCRUB_OUT not set") }
+        let dir = URL(fileURLWithPath: o, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = URL(fileURLWithPath: p)
+        let stem = url.deletingPathExtension().lastPathComponent
+        let samples = try AudioIO.load16kMono(url: url)
+        for preset in Preset.allCases {
+            let t0 = Date()
+            try AudioIO.writeWAV16k(Pipeline.run(samples, preset: preset), to: dir.appendingPathComponent("\(stem).\(preset.rawValue).wav"))
+            print("PRESET \(preset.rawValue): \(Date().timeIntervalSince(t0)) s")
+        }
+    }
+}
