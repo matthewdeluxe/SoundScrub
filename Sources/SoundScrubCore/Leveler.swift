@@ -6,14 +6,16 @@ public struct Leveler {
     public static func process(
         _ x: [Float], sampleRate: Float = 16_000,
         targetRMSdB: Float = -22, maxBoostDB: Float = 15, maxCutDB: Float = 6,
-        silenceGateDB: Float = -55, peakCeiling: Float = 0.95
-    ) -> [Float] {
+        silenceGateDB: Float = -55, peakCeiling: Float = 0.95,
+        progress: ProgressHandler? = nil
+    ) throws -> [Float] {
         let block = Int(sampleRate * 0.5)
         guard x.count >= block else { return x }
         let nBlocks = x.count / block
         var gainsDB = [Float](repeating: 0, count: nBlocks)
         var last: Float = 0
         for b in 0..<nBlocks {
+            if b % 256 == 0 { try Task.checkCancellation(); progress?(0.3 * Double(b) / Double(nBlocks)) }
             var sum: Float = 0
             for i in (b * block)..<((b + 1) * block) { sum += x[i] * x[i] }
             let rmsDB = 10 * log10(max(sum / Float(block), 1e-12))
@@ -26,7 +28,9 @@ public struct Leveler {
             }
         }
         var y = [Float](repeating: 0, count: x.count)
+        let tick = max(1, x.count / 100)
         for i in 0..<x.count {
+            if i % tick == 0 { try Task.checkCancellation(); progress?(0.3 + 0.7 * Double(i) / Double(x.count)) }
             // Linear interpolation of dB gain between block centers.
             let pos = (Float(i) - Float(block) / 2) / Float(block)
             let b0 = max(0, min(nBlocks - 1, Int(floor(pos))))
@@ -41,6 +45,7 @@ public struct Leveler {
             let s = peakCeiling / peak
             for i in 0..<y.count { y[i] *= s }
         }
+        progress?(1)
         return y
     }
 }

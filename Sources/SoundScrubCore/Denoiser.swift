@@ -76,7 +76,7 @@ public struct Denoiser {
         return Array(out[pad..<(pad + x.count)])
     }
 
-    public static func process(_ x: [Float], settings: DenoiseSettings = .init()) -> [Float] {
+    public static func process(_ x: [Float], settings: DenoiseSettings = .init(), progress: ProgressHandler? = nil) throws -> [Float] {
         let n = 512, hop = 256, bins = n / 2 + 1
         guard x.count > n else { return x }
         let fft = FFT(size: n)
@@ -103,6 +103,8 @@ public struct Denoiser {
         var prevGain = [Float](repeating: 1, count: bins)
         var subIdx = 0, inSub = 0
 
+        var cancelled = false
+        let tick = max(1, frames / 200)
         padded.withUnsafeBufferPointer { padded in
         out.withUnsafeMutableBufferPointer { out in
         win.withUnsafeBufferPointer { win in
@@ -115,6 +117,10 @@ public struct Denoiser {
         prevGain.withUnsafeMutableBufferPointer { prevGain in
             let reP = re.baseAddress!, imP = im.baseAddress!
             for f in 0..<frames {
+                if f % tick == 0 {
+                    if Task.isCancelled { cancelled = true; return }
+                    progress?(Double(f) / Double(frames))
+                }
                 let s = f * hop
                 for i in 0..<n { reP[i] = padded[s + i] * win[i]; imP[i] = 0 }
                 fft.transform(re: reP, im: imP)
@@ -152,6 +158,8 @@ public struct Denoiser {
                 for i in 0..<n { out[s + i] += reP[i] * win[i] }
             }
         }}}}}}}}}}
+        if cancelled { throw CancellationError() }
+        progress?(1)
         return Array(out[pad..<(pad + x.count)])
     }
 }

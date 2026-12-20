@@ -66,7 +66,7 @@ final class RealSampleTests: XCTestCase {
         let samples = try AudioIO.load16kMono(url: url)
         for preset in Preset.allCases {
             let t0 = Date()
-            try AudioIO.writeWAV16k(Pipeline.run(samples, preset: preset), to: dir.appendingPathComponent("\(stem).\(preset.rawValue).wav"))
+            try AudioIO.writeWAV16k(try Pipeline.run(samples, preset: preset), to: dir.appendingPathComponent("\(stem).\(preset.rawValue).wav"))
             print("PRESET \(preset.rawValue): \(Date().timeIntervalSince(t0)) s")
         }
     }

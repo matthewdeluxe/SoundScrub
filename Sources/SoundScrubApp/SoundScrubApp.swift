@@ -20,6 +20,10 @@ final class Model: ObservableObject {
     @Published var preset: Preset = Pipeline.defaultPreset
     @Published var status = "Choose an audio file (m4a, wav, mp3)."
     @Published var busy = false
+    @Published var progress: Double = 0
+    private var task: Task<Void, Never>?
+
+    func cancel() { task?.cancel() }
 
     func process() {
         guard let input else { return }
@@ -28,18 +32,24 @@ final class Model: ObservableObject {
         panel.nameFieldStringValue = input.deletingPathExtension().lastPathComponent + ".16k.wav"
         guard panel.runModal() == .OK, let output = panel.url else { return }
         busy = true
+        progress = 0
         status = "Processing…"
         let preset = preset
-        Task.detached(priority: .userInitiated) {
+        let model = self
+        task = Task.detached(priority: .userInitiated) {
             let started = Date()
+            let scoped = input.startAccessingSecurityScopedResource()
+            defer { if scoped { input.stopAccessingSecurityScopedResource() } }
             do {
-                let scoped = input.startAccessingSecurityScopedResource()
-                defer { if scoped { input.stopAccessingSecurityScopedResource() } }
-                try Pipeline.clean(input: input, output: output, preset: preset)
+                try Pipeline.clean(input: input, output: output, preset: preset) { p in
+                    Task { @MainActor in model.progress = max(model.progress, p) }
+                }
                 let s = String(format: "%.1f", Date().timeIntervalSince(started))
-                await MainActor.run { self.status = "Saved \(output.lastPathComponent) in \(s) s."; self.busy = false }
+                await MainActor.run { model.status = "Saved \(output.lastPathComponent) in \(s) s."; model.busy = false; model.progress = 1 }
+            } catch is CancellationError {
+                await MainActor.run { model.status = "Cancelled."; model.busy = false }
             } catch {
-                await MainActor.run { self.status = "Failed: \(error.localizedDescription)"; self.busy = false }
+                await MainActor.run { model.status = "Failed: \(error.localizedDescription)"; model.busy = false }
             }
         }
     }
@@ -88,6 +98,18 @@ struct AdvancedPresets: View {
     }
 }
 
+struct ProgressRow: View {
+    @ObservedObject var model: Model
+    var body: some View {
+        HStack(spacing: 10) {
+            ProgressView(value: model.progress)
+            Text("\(Int((model.progress * 100).rounded())) %")
+                .monospacedDigit().foregroundStyle(.secondary).frame(width: 48, alignment: .trailing)
+            Button("Cancel") { model.cancel() }
+        }
+    }
+}
+
 struct ExportRow: View {
     @ObservedObject var model: Model
     var body: some View {
@@ -95,7 +117,7 @@ struct ExportRow: View {
             Button("Clean and Export 16 kHz WAV…") { model.process() }
                 .disabled(model.input == nil || model.busy)
                 .keyboardShortcut(.defaultAction)
-            if model.busy { ProgressView().controlSize(.small) }
+            if model.busy { ProgressRow(model: model) }
             Text(model.status).font(.callout)
         }
     }

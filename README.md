@@ -35,6 +35,21 @@ swift test
 swift run -c release SoundScrubApp
 ```
 
+## Package as a Mac app
+
+```bash
+scripts/package-app.sh            # builds dist/SoundScrub.app (git-ignored)
+scripts/package-app.sh --install  # also copies it to ~/Applications
+```
+
+The script uses full Xcode automatically if `xcode-select` points at the Command Line Tools. The app is ad-hoc
+signed, not notarized. An app you build yourself opens normally. If you copy it to another Mac and macOS
+blocks it, right-click the app, choose **Open**, then confirm (or allow it under System Settings, Privacy & Security).
+A custom icon will be picked up from `resources/AppIcon.icns` when one exists.
+
+While a file is processing the app shows a progress bar with a percentage (decode, cleanup, then save) and a
+**Cancel** button. Cancelling leaves no partial output file.
+
 ## Benchmark
 
 Best practice: take a recording and a human-corrected transcript of it, then run

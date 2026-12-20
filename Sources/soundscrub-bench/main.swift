@@ -88,7 +88,7 @@ var rows: [Row] = []
 for preset in presets {
     let t0 = Date()
     let wav = outDir.appendingPathComponent("\(stem).\(preset.rawValue).wav")
-    try AudioIO.writeWAV16k(crop(Pipeline.run(samples, preset: preset, denoise: settings(base: DenoiseSettings()), listening: settings(base: Pipeline.listeningSettings))), to: wav)
+    try AudioIO.writeWAV16k(crop(try Pipeline.run(samples, preset: preset, denoise: settings(base: DenoiseSettings()), listening: settings(base: Pipeline.listeningSettings))), to: wav)
     let cleanTime = Date().timeIntervalSince(t0)
     print("Transcribing [\(preset.rawValue)] (cleanup \(String(format: "%.1f", cleanTime)) s)...")
     let results = try await whisper.transcribe(audioPath: wav.path)

@@ -1,6 +1,31 @@
 import AVFoundation
 import Foundation
 
+/// Progress callback: a fraction in 0...1, called at a coarse interval. Long-running functions also honor
+/// Swift Task cancellation (they throw `CancellationError`).
+public typealias ProgressHandler = @Sendable (Double) -> Void
+
+/// Maps a child stage's 0...1 progress into the `lo...hi` slice of its parent, never reporting backwards
+/// and skipping updates smaller than 0.5 %.
+func scaled(_ parent: ProgressHandler?, _ lo: Double, _ hi: Double) -> ProgressHandler? {
+    guard let parent else { return nil }
+    let state = ProgressState()
+    return { p in
+        let v = lo + (hi - lo) * max(0, min(1, p))
+        if state.advance(to: v) { parent(v) }
+    }
+}
+
+final class ProgressState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last = -1.0
+    func advance(to v: Double) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard v >= last, v - last >= 0.005 || v >= 1 && last < 1 else { return false }
+        last = v; return true
+    }
+}
+
 public enum AudioIOError: Error, LocalizedError {
     case cannotCreateConverter
     case conversionFailed(String)
@@ -20,7 +45,7 @@ public enum AudioIO {
 
     /// Decodes any file AVFoundation can read (m4a, wav, mp3, caf, ...) to mono Float32 at 16 kHz.
     /// Multichannel downmix and resampling are done by AVAudioConverter (iPhone recordings are mono anyway).
-    public static func load16kMono(url: URL) throws -> [Float] {
+    public static func load16kMono(url: URL, progress: ProgressHandler? = nil) throws -> [Float] {
         let file = try AVAudioFile(forReading: url)
         let inFormat = file.processingFormat
         guard let outFormat = AVAudioFormat(
@@ -42,6 +67,8 @@ public enum AudioIO {
         var reachedEnd = false
 
         while true {
+            try Task.checkCancellation()
+            progress?(file.length > 0 ? Double(file.framePosition) / Double(file.length) : 1)
             outBuf.frameLength = 0
             var convError: NSError?
             let status = converter.convert(to: outBuf, error: &convError) { _, inputStatus in
@@ -75,6 +102,7 @@ public enum AudioIO {
                 break
             }
         }
+        progress?(1)
         return samples
     }
 

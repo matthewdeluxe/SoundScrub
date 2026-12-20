@@ -63,26 +63,44 @@ public enum Pipeline {
         var d = DenoiseSettings(); d.maxAttenuationDB = 14; return d
     }
 
-    /// Input must already be 16 kHz mono.
-    public static func run(_ samples: [Float], preset: Preset, denoise: DenoiseSettings = .init(), listening: DenoiseSettings = Pipeline.listeningSettings) -> [Float] {
+    /// Input must already be 16 kHz mono. Reports progress in 0...1 and honors Task cancellation.
+    public static func run(
+        _ samples: [Float], preset: Preset, denoise: DenoiseSettings = .init(),
+        listening: DenoiseSettings = Pipeline.listeningSettings, progress: ProgressHandler? = nil
+    ) throws -> [Float] {
+        // Stage weights: denoise dominates the time, so give it most of the bar.
+        let hasDenoise = preset == .denoise || preset == .listening
+        let hasLevel = preset != .raw && preset != .hpf
+        let wDenoise = hasDenoise ? 0.8 : 0, wLevel = hasLevel ? (hasDenoise ? 0.15 : 0.9) : 0
+        let wHPF = 1 - wDenoise - wLevel
+        var done = 0.0
         var x = samples
+        try Task.checkCancellation()
         if preset != .raw {
             x = HighPass.apply(x, cutoffHz: 80, sampleRate: 16_000)
         }
-        if preset == .denoise {
-            x = Denoiser.process(x, settings: denoise)
-        } else if preset == .listening {
-            x = Denoiser.process(x, settings: listening)
+        done += wHPF; progress?(done)
+        if hasDenoise {
+            x = try Denoiser.process(x, settings: preset == .denoise ? denoise : listening,
+                                     progress: scaled(progress, done, done + wDenoise))
+            done += wDenoise
         }
-        if preset != .raw && preset != .hpf {
-            x = Leveler.process(x)
+        if hasLevel {
+            x = try Leveler.process(x, progress: scaled(progress, done, done + wLevel))
+            done += wLevel
         }
+        progress?(1)
         return x
     }
 
-    /// Convenience: decode, process, write 16 kHz mono 16-bit WAV.
-    public static func clean(input: URL, output: URL, preset: Preset) throws {
-        let x = try AudioIO.load16kMono(url: input)
-        try AudioIO.writeWAV16k(run(x, preset: preset), to: output)
+    /// Convenience: decode, process, write 16 kHz mono 16-bit WAV. Progress covers all three stages
+    /// (decode 0-15 %, cleanup 15-92 %, write 92-100 %).
+    public static func clean(input: URL, output: URL, preset: Preset, progress: ProgressHandler? = nil) throws {
+        let x = try AudioIO.load16kMono(url: input, progress: scaled(progress, 0, 0.15))
+        let y = try run(x, preset: preset, progress: scaled(progress, 0.15, 0.92))
+        try Task.checkCancellation()
+        progress?(0.92)
+        try AudioIO.writeWAV16k(y, to: output)
+        progress?(1)
     }
 }
