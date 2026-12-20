@@ -21,6 +21,10 @@ Presets, in increasing aggressiveness: `raw` (resample only), `hpf`, `level`, `d
 
 ## Build and run (macOS 14+, Xcode 15.3+ / Swift 5.9+)
 
+Full Xcode is required, not just the Command Line Tools (SwiftUI macros are missing from the CLT). If `xcode-select -p` points at `/Library/Developer/CommandLineTools`, prefix commands with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
+
+Input formats: m4a (AAC or Apple Lossless, any extension case, e.g. Just Press Record's `.M4A`), wav, mp3, caf. Decoding is by content, not extension, and is covered by `M4ATests`.
+
 ```sh
 swift build -c release
 swift test
