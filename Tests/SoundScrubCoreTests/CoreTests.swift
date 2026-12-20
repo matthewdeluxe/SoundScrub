@@ -23,7 +23,7 @@ final class CoreTests: XCTestCase {
     func testDenoiserKeepsLengthAndReducesStationaryNoise() {
         var seed: UInt64 = 1
         func rnd() -> Float { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Float(seed >> 40) / Float(1 << 24) - 0.5 }
-        let x = (0..<16_000 * 6).map { 0.05 * rnd() }
+        let x = (0..<16_000 * 6).map { _ in 0.05 * rnd() }
         let y = Denoiser.process(x)
         XCTAssertEqual(x.count, y.count)
         let e = { (v: [Float]) in v.suffix(32_000).reduce(0) { $0 + $1 * $1 } }
