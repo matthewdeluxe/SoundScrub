@@ -32,7 +32,7 @@ public enum Pipeline {
     }
 
     /// Input must already be 16 kHz mono.
-    public static func run(_ samples: [Float], preset: Preset, denoise: DenoiseSettings = .init()) -> [Float] {
+    public static func run(_ samples: [Float], preset: Preset, denoise: DenoiseSettings = .init(), listening: DenoiseSettings = Pipeline.listeningSettings) -> [Float] {
         var x = samples
         if preset != .raw {
             x = HighPass.apply(x, cutoffHz: 80, sampleRate: 16_000)
@@ -40,7 +40,7 @@ public enum Pipeline {
         if preset == .denoise {
             x = Denoiser.process(x, settings: denoise)
         } else if preset == .listening {
-            x = Denoiser.process(x, settings: Pipeline.listeningSettings)
+            x = Denoiser.process(x, settings: listening)
         }
         if preset != .raw && preset != .hpf {
             x = Leveler.process(x)

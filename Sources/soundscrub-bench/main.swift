@@ -4,6 +4,7 @@ import WhisperKit
 
 // soundscrub-bench <audio> [--reference ref.txt] [--model small.en] [--presets raw,hpf,level,denoise,listening] [--out DIR]
 //                   [--from SEC --to SEC]            benchmark only that stretch (presets run on the whole file, then cropped)
+//                   [--atten-db DB --over X]            override denoise/listening strength (for sweeps)
 //                   [--draft FILE --from SEC --to SEC]  write a timestamped Whisper draft of that stretch + reference-clip.wav, then exit
 //
 // Reference files may contain `[mm:ss]` markers and `#` header lines; both are stripped before WER.
@@ -21,6 +22,15 @@ func opt(_ name: String) -> String? {
 }
 let referencePath = opt("--reference")
 let draftPath = opt("--draft")
+// Overrides apply to both denoise and listening, and only when a flag is given.
+let attenOverride = opt("--atten-db").flatMap(Float.init)
+let overOverride = opt("--over").flatMap(Float.init)
+func settings(base: DenoiseSettings) -> DenoiseSettings {
+    var d = base
+    if let v = attenOverride { d.maxAttenuationDB = v }
+    if let v = overOverride { d.overSubtraction = v }
+    return d
+}
 let fromSec = opt("--from").flatMap(Double.init)
 let toSec = opt("--to").flatMap(Double.init)
 let model = opt("--model") ?? "small.en"
@@ -78,7 +88,7 @@ var rows: [Row] = []
 for preset in presets {
     let t0 = Date()
     let wav = outDir.appendingPathComponent("\(stem).\(preset.rawValue).wav")
-    try AudioIO.writeWAV16k(crop(Pipeline.run(samples, preset: preset)), to: wav)
+    try AudioIO.writeWAV16k(crop(Pipeline.run(samples, preset: preset, denoise: settings(base: DenoiseSettings()), listening: settings(base: Pipeline.listeningSettings))), to: wav)
     let cleanTime = Date().timeIntervalSince(t0)
     print("Transcribing [\(preset.rawValue)] (cleanup \(String(format: "%.1f", cleanTime)) s)...")
     let results = try await whisper.transcribe(audioPath: wav.path)
