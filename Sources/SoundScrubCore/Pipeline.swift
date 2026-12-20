@@ -21,7 +21,8 @@ public enum Preset: String, CaseIterable, Identifiable, Sendable {
 }
 
 public enum Pipeline {
-    public static let defaultPreset: Preset = .level
+    // Chosen by ear: on a real poor-conditions recording, denoise was easiest to understand (listening test, 2026-12-20).
+    public static let defaultPreset: Preset = .denoise
 
     /// Input must already be 16 kHz mono.
     public static func run(_ samples: [Float], preset: Preset, denoise: DenoiseSettings = .init()) -> [Float] {
