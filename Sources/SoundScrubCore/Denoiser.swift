@@ -16,7 +16,8 @@ public struct DenoiseSettings: Sendable, Equatable {
 }
 
 public struct Denoiser {
-    public static func process(_ x: [Float], settings: DenoiseSettings = .init()) -> [Float] {
+    /// Original straightforward implementation, kept as the numerical reference for tests.
+    static func processReference(_ x: [Float], settings: DenoiseSettings = .init()) -> [Float] {
         let n = 512, hop = 256, bins = n / 2 + 1
         guard x.count > n else { return x }
         let fft = FFT(size: n)
@@ -72,6 +73,85 @@ public struct Denoiser {
             fft.transform(&re, &im, inverse: true)
             for i in 0..<n { out[s + i] += re[i] * win[i] }
         }
+        return Array(out[pad..<(pad + x.count)])
+    }
+
+    public static func process(_ x: [Float], settings: DenoiseSettings = .init()) -> [Float] {
+        let n = 512, hop = 256, bins = n / 2 + 1
+        guard x.count > n else { return x }
+        let fft = FFT(size: n)
+        let win: [Float] = (0..<n).map { sqrt(0.5 - 0.5 * cos(2 * Float.pi * Float($0) / Float(n))) }
+
+        let pad = n
+        var padded = [Float](repeating: 0, count: pad + x.count + pad + hop)
+        for i in 0..<x.count { padded[pad + i] = x[i] }
+        let frames = (padded.count - n) / hop + 1
+        var out = [Float](repeating: 0, count: padded.count)
+
+        let floorGain = pow(10, -settings.maxAttenuationDB / 20)
+        let over = settings.overSubtraction, smoothing = settings.gainSmoothing
+        let subLen = 47, subCount = 4
+        let minBias: Float = 1.8
+        let big = Float.greatestFiniteMagnitude
+
+        // All per-frame state lives in flat buffers allocated once.
+        var re = [Float](repeating: 0, count: n), im = [Float](repeating: 0, count: n)
+        var smoothP = [Float](repeating: 0, count: bins)
+        var curMin = [Float](repeating: big, count: bins)
+        var subMins = [Float](repeating: big, count: subCount * bins)   // subCount rows of `bins`
+        var subMinAll = [Float](repeating: big, count: bins)            // min over rows, refreshed only on rotation
+        var prevGain = [Float](repeating: 1, count: bins)
+        var subIdx = 0, inSub = 0
+
+        padded.withUnsafeBufferPointer { padded in
+        out.withUnsafeMutableBufferPointer { out in
+        win.withUnsafeBufferPointer { win in
+        re.withUnsafeMutableBufferPointer { re in
+        im.withUnsafeMutableBufferPointer { im in
+        smoothP.withUnsafeMutableBufferPointer { smoothP in
+        curMin.withUnsafeMutableBufferPointer { curMin in
+        subMins.withUnsafeMutableBufferPointer { subMins in
+        subMinAll.withUnsafeMutableBufferPointer { subMinAll in
+        prevGain.withUnsafeMutableBufferPointer { prevGain in
+            let reP = re.baseAddress!, imP = im.baseAddress!
+            for f in 0..<frames {
+                let s = f * hop
+                for i in 0..<n { reP[i] = padded[s + i] * win[i]; imP[i] = 0 }
+                fft.transform(re: reP, im: imP)
+
+                for k in 0..<bins {
+                    let p = reP[k] * reP[k] + imP[k] * imP[k]
+                    let sp = f == 0 ? p : 0.85 * smoothP[k] + 0.15 * p
+                    smoothP[k] = sp
+                    if sp < curMin[k] { curMin[k] = sp }
+                    var noise = curMin[k]
+                    if subMinAll[k] < noise { noise = subMinAll[k] }
+                    noise *= minBias
+                    let g = p > 1e-12 ? 1 - over * noise / p : 1
+                    let clamped = max(floorGain, min(1, g))
+                    let sm = smoothing * prevGain[k] + (1 - smoothing) * clamped
+                    prevGain[k] = sm
+                    reP[k] *= sm; imP[k] *= sm
+                }
+                inSub += 1
+                if inSub >= subLen {
+                    let row = subIdx * bins
+                    for k in 0..<bins { subMins[row + k] = curMin[k]; curMin[k] = big }
+                    for k in 0..<bins {
+                        var m = subMins[k]
+                        for r in 1..<subCount { let v = subMins[r * bins + k]; if v < m { m = v } }
+                        subMinAll[k] = m
+                    }
+                    subIdx = (subIdx + 1) % subCount
+                    inSub = 0
+                }
+
+                for k in 1..<(n / 2) { reP[n - k] = reP[k]; imP[n - k] = -imP[k] }
+                imP[0] = 0; imP[n / 2] = 0
+                fft.transform(re: reP, im: imP, inverse: true)
+                for i in 0..<n { out[s + i] += reP[i] * win[i] }
+            }
+        }}}}}}}}}}
         return Array(out[pad..<(pad + x.count)])
     }
 }

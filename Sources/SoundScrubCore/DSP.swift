@@ -25,32 +25,49 @@ struct FFT {
 
     /// Forward transform. For the inverse, pass `inverse: true` (output is scaled by 1/n).
     func transform(_ re: inout [Float], _ im: inout [Float], inverse: Bool = false) {
-        for i in 0..<n {
-            let j = rev[i]
-            if j > i { re.swapAt(i, j); im.swapAt(i, j) }
-        }
-        var len = 2
-        while len <= n {
-            let half = len / 2, step = n / len
-            var start = 0
-            while start < n {
-                for k in 0..<half {
-                    let wr = cosT[k * step]
-                    let wi = inverse ? -sinT[k * step] : sinT[k * step]
-                    let a = start + k, b = a + half
-                    let tr = re[b] * wr - im[b] * wi
-                    let ti = re[b] * wi + im[b] * wr
-                    re[b] = re[a] - tr; im[b] = im[a] - ti
-                    re[a] += tr; im[a] += ti
-                }
-                start += len
+        re.withUnsafeMutableBufferPointer { r in
+            im.withUnsafeMutableBufferPointer { i in
+                transform(re: r.baseAddress!, im: i.baseAddress!, inverse: inverse)
             }
-            len <<= 1
         }
-        if inverse {
-            let s = 1 / Float(n)
-            for i in 0..<n { re[i] *= s; im[i] *= s }
-        }
+    }
+
+    /// Pointer variant: no bounds checks, no copies. `re` and `im` must each hold `n` floats.
+    func transform(re: UnsafeMutablePointer<Float>, im: UnsafeMutablePointer<Float>, inverse: Bool = false) {
+        cosT.withUnsafeBufferPointer { cosT in
+        sinT.withUnsafeBufferPointer { sinT in
+        rev.withUnsafeBufferPointer { rev in
+            for i in 0..<n {
+                let j = rev[i]
+                if j > i {
+                    let tr = re[i]; re[i] = re[j]; re[j] = tr
+                    let ti = im[i]; im[i] = im[j]; im[j] = ti
+                }
+            }
+            let sign: Float = inverse ? -1 : 1
+            var len = 2
+            while len <= n {
+                let half = len / 2, step = n / len
+                var start = 0
+                while start < n {
+                    for k in 0..<half {
+                        let wr = cosT[k * step]
+                        let wi = sign * sinT[k * step]
+                        let a = start + k, b = a + half
+                        let tr = re[b] * wr - im[b] * wi
+                        let ti = re[b] * wi + im[b] * wr
+                        re[b] = re[a] - tr; im[b] = im[a] - ti
+                        re[a] += tr; im[a] += ti
+                    }
+                    start += len
+                }
+                len <<= 1
+            }
+            if inverse {
+                let sc = 1 / Float(n)
+                for i in 0..<n { re[i] *= sc; im[i] *= sc }
+            }
+        }}}
     }
 }
 

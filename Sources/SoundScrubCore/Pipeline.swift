@@ -7,6 +7,7 @@ public enum Preset: String, CaseIterable, Identifiable, Sendable {
     case hpf        // + 80 Hz high-pass (rumble, handling noise, HVAC)
     case level      // + slow leveling
     case denoise    // + conservative spectral denoise, then leveling
+    case listening  // + stronger denoise, tuned for human listening rather than ASR
 
     public var id: String { rawValue }
 
@@ -16,6 +17,7 @@ public enum Preset: String, CaseIterable, Identifiable, Sendable {
         case .hpf: return "High-pass 80 Hz"
         case .level: return "High-pass + slow level correction"
         case .denoise: return "High-pass + mild denoise + level correction"
+        case .listening: return "High-pass + stronger denoise + level correction (for human listening)"
         }
     }
 }
@@ -23,6 +25,11 @@ public enum Preset: String, CaseIterable, Identifiable, Sendable {
 public enum Pipeline {
     // Chosen by ear: on a real poor-conditions recording, denoise was easiest to understand (listening test, 2026-12-20).
     public static let defaultPreset: Preset = .denoise
+
+    /// Denoise strength for the listening preset: deeper attenuation than ASR-tuned `denoise` (9 dB).
+    public static var listeningSettings: DenoiseSettings {
+        var d = DenoiseSettings(); d.maxAttenuationDB = 14; return d
+    }
 
     /// Input must already be 16 kHz mono.
     public static func run(_ samples: [Float], preset: Preset, denoise: DenoiseSettings = .init()) -> [Float] {
@@ -32,8 +39,10 @@ public enum Pipeline {
         }
         if preset == .denoise {
             x = Denoiser.process(x, settings: denoise)
+        } else if preset == .listening {
+            x = Denoiser.process(x, settings: Pipeline.listeningSettings)
         }
-        if preset == .level || preset == .denoise {
+        if preset != .raw && preset != .hpf {
             x = Leveler.process(x)
         }
         return x

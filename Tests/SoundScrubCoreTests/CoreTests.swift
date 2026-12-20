@@ -34,4 +34,24 @@ final class CoreTests: XCTestCase {
         let x = (0..<48_000).map { Float(sin(Double($0) * 0.05)) * 0.1 }
         for p in Preset.allCases { XCTAssertEqual(Pipeline.run(x, preset: p).count, x.count) }
     }
+
+    func testFastDenoiserMatchesReference() {
+        var seed: UInt64 = 7
+        func rnd() -> Float { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Float(seed >> 40) / Float(1 << 24) - 0.5 }
+        // 20 s of noise with an amplitude-modulated tone, long enough to rotate the min-statistics windows.
+        let x = (0..<16_000 * 20).map { i in 0.03 * rnd() + 0.2 * sin(Float(i) * 0.07) * (0.5 + 0.5 * sin(Float(i) * 0.0003)) }
+        var strong = DenoiseSettings(); strong.maxAttenuationDB = 14
+        for s in [DenoiseSettings(), strong] {
+            let a = Denoiser.processReference(x, settings: s), b = Denoiser.process(x, settings: s)
+            XCTAssertEqual(a.count, b.count)
+            var maxDiff: Float = 0
+            for i in 0..<a.count { maxDiff = max(maxDiff, abs(a[i] - b[i])) }
+            XCTAssertLessThan(maxDiff, 1e-5)
+        }
+    }
+
+    func testListeningPresetLengthPreserved() {
+        let x = (0..<48_000).map { Float(sin(Double($0) * 0.05)) * 0.1 }
+        XCTAssertEqual(Pipeline.run(x, preset: .listening).count, x.count)
+    }
 }
