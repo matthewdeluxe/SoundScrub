@@ -26,6 +26,11 @@ public enum Pipeline {
     // Chosen by ear: on a real poor-conditions recording, denoise was easiest to understand (listening test, 2026-12-20).
     public static let defaultPreset: Preset = .denoise
 
+    /// Preset to use when the output feeds a speech recognizer. On a real 10-minute stretch scored against an
+    /// independent recognizer, raw/level/hpf were within noise of each other (5.1-5.4% WER) and denoise/listening
+    /// were ~2 points worse, so `level` (even loudness, no spectral processing) is the pick.
+    public static let transcriptionPreset: Preset = .level
+
     /// Denoise strength for the listening preset: deeper attenuation than ASR-tuned `denoise` (9 dB).
     public static var listeningSettings: DenoiseSettings {
         var d = DenoiseSettings(); d.maxAttenuationDB = 14; return d

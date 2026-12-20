@@ -23,6 +23,8 @@ Presets, in increasing aggressiveness: `raw` (resample only), `hpf`, `level`, `d
 
 Full Xcode is required, not just the Command Line Tools (SwiftUI macros are missing from the CLT). If `xcode-select -p` points at `/Library/Developer/CommandLineTools`, prefix commands with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
 
+Which preset to use: **`level` for transcription** (measured: spectral denoise slightly hurts Whisper), **`denoise` or `listening` for human listening** (denoise was clearest by ear on a noisy recording). In the app, `denoise` is the default. In code, see `Pipeline.transcriptionPreset` and `Pipeline.defaultPreset`.
+
 Presets: `raw`, `hpf`, `level`, `denoise` (mild, tuned for ASR; the app default), and `listening` (stronger denoise, 14 dB max attenuation, for human listening). Output is always 16 kHz mono for now; exporting at the source rate is not implemented. Note `swift test` builds in debug, which is far slower than release for the denoiser; use `-c release -Xswiftc -enable-testing` when timing.
 
 Input formats: m4a (AAC or Apple Lossless, any extension case, e.g. Just Press Record's `.M4A`), wav, mp3, caf. Decoding is by content, not extension, and is covered by `M4ATests`.
