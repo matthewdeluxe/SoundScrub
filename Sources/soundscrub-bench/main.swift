@@ -2,7 +2,11 @@ import Foundation
 import SoundScrubCore
 import WhisperKit
 
-// soundscrub-bench <audio> [--reference ref.txt] [--model small.en] [--presets raw,hpf,level,denoise] [--out DIR]
+// soundscrub-bench <audio> [--reference ref.txt] [--model small.en] [--presets raw,hpf,level,denoise,listening] [--out DIR]
+//                   [--from SEC --to SEC]            benchmark only that stretch (presets run on the whole file, then cropped)
+//                   [--draft FILE --from SEC --to SEC]  write a timestamped Whisper draft of that stretch + reference-clip.wav, then exit
+//
+// Reference files may contain `[mm:ss]` markers and `#` header lines; both are stripped before WER.
 //
 // Cleans <audio> with each preset, transcribes every variant with WhisperKit, and writes report.md.
 // With --reference the table shows true WER. Without it, the table shows the word-level difference
@@ -16,6 +20,9 @@ func opt(_ name: String) -> String? {
     let v = args[i + 1]; args.removeSubrange(i...(i + 1)); return v
 }
 let referencePath = opt("--reference")
+let draftPath = opt("--draft")
+let fromSec = opt("--from").flatMap(Double.init)
+let toSec = opt("--to").flatMap(Double.init)
 let model = opt("--model") ?? "small.en"
 let presetNames = (opt("--presets") ?? Preset.allCases.map(\.rawValue).joined(separator: ",")).split(separator: ",").map(String.init)
 let outDir = URL(fileURLWithPath: opt("--out") ?? "bench-out", isDirectory: true)
@@ -29,7 +36,22 @@ let presets = presetNames.map { n -> Preset in
 let input = URL(fileURLWithPath: inputPath)
 let stem = input.deletingPathExtension().lastPathComponent
 try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
-let reference = try referencePath.map { try String(contentsOfFile: $0, encoding: .utf8) }
+func stripMarkers(_ t: String) -> String {
+    t.split(separator: "\n", omittingEmptySubsequences: false)
+        .filter { !$0.hasPrefix("#") }
+        .joined(separator: " ")
+        .replacingOccurrences(of: #"\[\d{1,2}:\d{2}(:\d{2})?\]"#, with: " ", options: .regularExpression)
+}
+let reference = try referencePath.map { stripMarkers(try String(contentsOfFile: $0, encoding: .utf8)) }
+
+func crop(_ x: [Float]) -> [Float] {
+    let a = max(0, Int((fromSec ?? 0) * 16_000)), b = min(x.count, Int((toSec ?? .infinity) * 16_000))
+    return a < b ? Array(x[a..<b]) : x
+}
+func clock(_ t: Double) -> String { String(format: "%02d:%02d", Int(t) / 60, Int(t) % 60) }
+func clean(_ t: String) -> String {
+    t.replacingOccurrences(of: #"<\|[^|]*\|>"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+}
 
 print("Loading Whisper model '\(model)' (first run downloads it)...")
 let whisper = try await WhisperKit(WhisperKitConfig(model: model))
@@ -38,12 +60,25 @@ print("Decoding \(input.lastPathComponent)...")
 let samples = try AudioIO.load16kMono(url: input)
 print(String(format: "  %.1f min of audio", Double(samples.count) / 16_000 / 60))
 
+if let draftPath {
+    guard let f = fromSec, let t = toSec else { fail("--draft needs --from and --to (seconds)") }
+    let clip = outDir.appendingPathComponent("reference-clip.wav")
+    try AudioIO.writeWAV16k(crop(samples), to: clip)
+    print("Transcribing \(clock(f))-\(clock(t)) for the draft...")
+    let segs = try await whisper.transcribe(audioPath: clip.path).flatMap(\.segments)
+    var d = "# Reference draft for \(input.lastPathComponent)\n# Stretch: \(clock(f)) to \(clock(t)) (\(Int(f)) s to \(Int(t)) s); clip: reference-clip.wav\n# Whisper \(model) draft: correct the text by listening. [mm:ss] markers are file time and are ignored by --reference.\n\n"
+    for seg in segs { d += "[\(clock(f + Double(seg.start)))] \(clean(seg.text))\n" }
+    try d.write(toFile: draftPath, atomically: true, encoding: .utf8)
+    print("Wrote \(draftPath) (\(segs.count) segments) and \(clip.path)")
+    exit(0)
+}
+
 struct Row { let preset: Preset; let seconds: Double; let transcript: String }
 var rows: [Row] = []
 for preset in presets {
     let t0 = Date()
     let wav = outDir.appendingPathComponent("\(stem).\(preset.rawValue).wav")
-    try AudioIO.writeWAV16k(Pipeline.run(samples, preset: preset), to: wav)
+    try AudioIO.writeWAV16k(crop(Pipeline.run(samples, preset: preset)), to: wav)
     let cleanTime = Date().timeIntervalSince(t0)
     print("Transcribing [\(preset.rawValue)] (cleanup \(String(format: "%.1f", cleanTime)) s)...")
     let results = try await whisper.transcribe(audioPath: wav.path)
