@@ -6,6 +6,8 @@ SoundScrub is a native macOS app (Swift/SwiftUI, macOS 14+) for audio recorded o
 
 SoundScrub only enhances audio. It does not transcribe. (A development-only benchmark tool uses Whisper to measure whether the cleanup actually helps; see [Benchmark](#benchmark).)
 
+![SoundScrub Studio view: a recording loaded with its original waveform, mode picker and cleanup-strength presets](docs/screenshots/studio.png)
+
 ## Features
 
 - **Two modes.** *Transcription* (default preset `level`) is tuned for recognizers. *Listening* (default preset `denoise`) is tuned for human ears.
@@ -14,6 +16,12 @@ SoundScrub only enhances audio. It does not transcribe. (A development-only benc
 - **Input:** m4a (AAC or Apple Lossless, e.g. Just Press Record's `.M4A`), wav, mp3, caf. Decoded by content, not extension. Also works from Finder's **Open With**.
 - **Output:** 16 kHz mono 16-bit WAV.
 - **Dependency-free core.** `SoundScrubCore` is pure Swift, deterministic and fast.
+
+## Screenshots
+
+| Processing | Cleaned result |
+| --- | --- |
+| ![Progress bar with Cancel while a recording is being cleaned](docs/screenshots/processing.png) | ![Cleaned waveform with the Original / Cleaned toggle after export](docs/screenshots/cleaned.png) |
 
 ## Design principle: measure, don't guess
 
