@@ -1,33 +1,35 @@
 # SoundScrub
 
-SoundScrub is a native macOS app (Swift/SwiftUI, macOS 14+) that cleans up iPhone-recorded audio of public talks and lectures (e.g., from Just Press Record) so speech-to-text is more accurate and the AI summaries made from the transcripts are more faithful.
+**Clean up recordings of talks and lectures so they're easier to listen to, and easier for speech-to-text to get right.**
 
-It processes audio locally and measures its results by word error rate (WER).
+SoundScrub is a native macOS app (Swift/SwiftUI, macOS 14+) for audio recorded on a phone from the back of a room: far-field mic, room reverb, HVAC and crowd noise, uneven levels. Drop in a file, pick a mode, and export a cleaned 16 kHz mono WAV. Everything runs locally and offline. Nothing leaves your Mac.
 
-## Status
+SoundScrub only enhances audio. It does not transcribe. (A development-only benchmark tool uses Whisper to measure whether the cleanup actually helps; see [Benchmark](#benchmark).)
 
-Prototype. See [docs/RECOMMENDATION.md](docs/RECOMMENDATION.md) for the enhancement-stack analysis.
-**This code has not been compiled or run yet** (it was written in a Linux sandbox without a Swift toolchain). Expect to fix a few compile errors on first build.
+## Features
 
-## Layout
+- **Two modes.** *Transcription* (default preset `level`) is tuned for recognizers. *Listening* (default preset `denoise`) is tuned for human ears.
+- **Preset ladder** from least to most processing: `raw` (resample only), `hpf` (high-pass), `level` (high-pass + slow leveler), `denoise` (+ mild spectral denoise), `listening` (stronger denoise, 14 dB max attenuation). All stay selectable under **Advanced**.
+- **Real waveform with Original / Cleaned toggle**, a sidebar of recordings opened this session, progress bar and Cancel (cancelling leaves no partial file).
+- **Input:** m4a (AAC or Apple Lossless, e.g. Just Press Record's `.M4A`), wav, mp3, caf. Decoded by content, not extension. Also works from Finder's **Open With**.
+- **Output:** 16 kHz mono 16-bit WAV.
+- **Dependency-free core.** `SoundScrubCore` is pure Swift (Accelerate-free DSP), deterministic and fast.
 
-- `Sources/SoundScrubCore`: decode to 16 kHz mono, cleanup pipeline (high-pass, mild spectral denoise, slow leveler), 16-bit WAV export, WER and word diff. No third-party dependencies.
-- `Sources/SoundScrubApp`: minimal SwiftUI app: choose a file, pick a preset, export a 16 kHz mono WAV.
-- `Sources/soundscrub-bench`: CLI that cleans a file with each preset, transcribes each result with [WhisperKit](https://github.com/argmaxinc/WhisperKit), and writes a WER table plus word-level diffs.
-- `Tests/SoundScrubCoreTests`: WER, FFT, denoiser and pipeline sanity tests.
-- `tools/denoiser_reference.py`: numpy port of the denoiser used to sanity-check the algorithm.
+## Design principle: measure, don't guess
 
-Presets, in increasing aggressiveness: `raw` (resample only), `hpf`, `level`, `denoise`.
+Modern speech recognizers are trained on noisy audio, and aggressive enhancement can *raise* word error rate by creating artifacts. So the default for transcription is deliberately gentle, and each preset is evaluated against the raw audio.
 
-## Build and run (macOS 14+, Xcode 15.3+ / Swift 5.9+)
+On the one real recording measured so far (against a pseudo-reference transcript), `level` matched `raw` (about 5% WER) and `denoise`/`listening` scored about 2 points worse for a recognizer, though they were clearest by ear. That is why Transcription defaults to `level` and the stronger presets are labelled for listening. Details and caveats are in [docs/RECOMMENDATION.md](docs/RECOMMENDATION.md), which also compares RNNoise, DeepFilterNet, Demucs and ffmpeg filters.
 
-Full Xcode is required, not just the Command Line Tools (SwiftUI macros are missing from the CLT). If `xcode-select -p` points at `/Library/Developer/CommandLineTools`, prefix commands with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
+## Install
 
-Two modes: **Transcription** (default preset `level`) and **Listening** (default preset `denoise`). The app opens in Listening; all presets stay selectable under **Advanced**. Measured results and caveats are in `docs/RECOMMENDATION.md`: on one real recording, `level` matched `raw` for transcription, and spectral denoise scored about 2 points worse for a recognizer but was clearest by ear.
+Download `SoundScrub-<version>.zip` from the [Releases](../../releases) page and unzip it. The app is ad-hoc signed, **not notarized**, so on first launch macOS may block it: right-click the app, choose **Open**, then confirm (or allow it under System Settings, Privacy & Security).
 
-Presets: `raw`, `hpf`, `level`, `denoise` (mild, tuned for ASR; the app default), and `listening` (stronger denoise, 14 dB max attenuation, for human listening). Output is always 16 kHz mono for now; exporting at the source rate is not implemented. Note `swift test` builds in debug, which is far slower than release for the denoiser; use `-c release -Xswiftc -enable-testing` when timing.
+Or build it yourself (below). An app you build yourself opens normally.
 
-Input formats: m4a (AAC or Apple Lossless, any extension case, e.g. Just Press Record's `.M4A`), wav, mp3, caf. Decoding is by content, not extension, and is covered by `M4ATests`.
+## Build and run
+
+Requires macOS 14+ and full Xcode 15.3+ (Swift 5.9+). The Command Line Tools alone are not enough because SwiftUI macros are missing from them. If `xcode-select -p` points at `/Library/Developer/CommandLineTools`, prefix commands with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
 
 ```sh
 swift build -c release
@@ -35,37 +37,48 @@ swift test
 swift run -c release SoundScrubApp
 ```
 
-## Package as a Mac app
+Package a double-clickable app:
 
-```bash
+```sh
 scripts/package-app.sh            # builds dist/SoundScrub.app (git-ignored)
 scripts/package-app.sh --install  # also copies it to ~/Applications
+scripts/package-app.sh --zip      # also writes dist/SoundScrub-<version>.zip
 ```
 
-The script uses full Xcode automatically if `xcode-select` points at the Command Line Tools. The app is ad-hoc
-signed, not notarized. An app you build yourself opens normally. If you copy it to another Mac and macOS
-blocks it, right-click the app, choose **Open**, then confirm (or allow it under System Settings, Privacy & Security).
-The app icon is `resources/AppIcon.icns`, generated from `resources/AppIcon-source.svg` by `scripts/make-icon.sh`.
+`swift test` builds in debug, where the denoiser is far slower; use `-c release -Xswiftc -enable-testing` when timing.
 
-The window is a light "Studio" layout: a sidebar of recordings opened this session, the file's real waveform (Original, or Cleaned after an export), Transcription/Listening modes, cleanup-strength chips, and an export bar. You can also open files with Finder's Open With, or `open -a dist/SoundScrub.app file.m4a`. The Cleaned waveform clears if you change the preset, since it no longer matches.
+## Repository layout
 
-While a file is processing the app shows a progress bar with a percentage (decode, cleanup, then save) and a
-**Cancel** button. Cancelling leaves no partial output file.
+| Path | Contents |
+|---|---|
+| `Sources/SoundScrubCore` | Decode to 16 kHz mono, cleanup pipeline, WAV export, WER and word diff. No third-party dependencies. |
+| `Sources/SoundScrubApp` | The SwiftUI "Studio" app. |
+| `Sources/soundscrub-bench` | Dev-only CLI that transcribes each preset with [WhisperKit](https://github.com/argmaxinc/WhisperKit) and reports WER. |
+| `Tests/SoundScrubCoreTests` | WER, FFT, denoiser, pipeline and m4a decoding tests. |
+| `tools/denoiser_reference.py` | numpy port of the denoiser for sanity checks. |
+| `resources/`, `scripts/` | App icon (SVG source + `.icns`), icon generator, packaging script. |
+| `docs/RECOMMENDATION.md` | Enhancement-stack analysis and measured results. |
 
 ## Benchmark
 
-Best practice: take a recording and a human-corrected transcript of it, then run
+Take a recording and a human-corrected transcript, then:
 
 ```sh
 swift run -c release soundscrub-bench talk.m4a --reference talk.txt --model small.en
 ```
 
-Results land in `bench-out/`: the cleaned WAV and transcript for each preset, plus `report.md` with a
-WER table (substitutions, deletions, insertions) and an inline diff such as `the [quick -> quack] brown [-fox]`.
-Without `--reference` the report shows only how much each preset changed the transcript compared with `raw`.
-That is **not** accuracy, so don't pick a default from it. The first run downloads the Whisper model.
-Options: `--presets raw,level`, `--out DIR`, `--model <WhisperKit model name>`.
+Results land in `bench-out/`: the cleaned WAV and transcript per preset, plus `report.md` with a WER table (substitutions, deletions, insertions) and inline diffs such as `the [quick -> quack] brown [-fox]`. Without `--reference` the report only shows how much each preset changed the transcript relative to `raw`, which is **not** accuracy, so don't choose defaults from it. Options: `--presets raw,level`, `--out DIR`, `--model <WhisperKit model>`. The first run downloads the Whisper model.
+
+## Status and roadmap
+
+Version 0.1.0: working app, tested on a real MacBook Pro. Known gaps:
+
+- Audio playback inside the app, and a batch queue for dropping many files.
+- Export at the source sample rate (output is always 16 kHz mono).
+- RNNoise as an additional learned-denoiser preset, only if the benchmark shows it helps.
+- More benchmark data: 3 to 5 recordings with human-corrected references.
+- Developer ID signing and notarization.
 
 ## License
 
-MIT
+[MIT](LICENSE)

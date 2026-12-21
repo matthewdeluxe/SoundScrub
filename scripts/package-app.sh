@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds a release SoundScrubApp and assembles dist/SoundScrub.app (ad-hoc signed, not notarized).
 # Usage: scripts/package-app.sh            -> dist/SoundScrub.app
+#        scripts/package-app.sh --zip      -> also dist/SoundScrub-<version>.zip
 #        scripts/package-app.sh --install  -> also copies it to ~/Applications
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -57,6 +58,11 @@ PLIST
 codesign --force --sign - "$APP"
 codesign --verify --verbose "$APP"
 echo "Built $APP"
+
+if [[ "${1:-}" == "--zip" ]]; then
+  ditto -c -k --keepParent "$APP" "dist/SoundScrub-${VERSION}.zip"
+  echo "Wrote dist/SoundScrub-${VERSION}.zip"
+fi
 
 if [[ "${1:-}" == "--install" ]]; then
   mkdir -p "$HOME/Applications"
