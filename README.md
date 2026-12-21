@@ -13,7 +13,7 @@ SoundScrub only enhances audio. It does not transcribe. (A development-only benc
 - **Real waveform with Original / Cleaned toggle**, a sidebar of recordings opened this session, progress bar and Cancel (cancelling leaves no partial file).
 - **Input:** m4a (AAC or Apple Lossless, e.g. Just Press Record's `.M4A`), wav, mp3, caf. Decoded by content, not extension. Also works from Finder's **Open With**.
 - **Output:** 16 kHz mono 16-bit WAV.
-- **Dependency-free core.** `SoundScrubCore` is pure Swift (Accelerate-free DSP), deterministic and fast.
+- **Dependency-free core.** `SoundScrubCore` is pure Swift, deterministic and fast.
 
 ## Design principle: measure, don't guess
 
