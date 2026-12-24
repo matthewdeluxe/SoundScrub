@@ -2,6 +2,8 @@
 
 **Clean up recordings of talks and lectures so they're easier to listen to, and easier for speech-to-text to get right.**
 
+Product page: [apps.mjsparadigm.com/soundscrub](https://apps.mjsparadigm.com/soundscrub/)
+
 SoundScrub is a native macOS app (Swift/SwiftUI, macOS 14+) for audio recorded on a phone from the back of a room: far-field mic, room reverb, HVAC and crowd noise, uneven levels. Drop in a file, pick a mode, and export a cleaned 16 kHz mono WAV. Everything runs locally and offline. Nothing leaves your Mac.
 
 SoundScrub only enhances audio. It does not transcribe. (A development-only benchmark tool uses Whisper to measure whether the cleanup actually helps; see [Benchmark](#benchmark).)
